@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141917"><title>Select a project · AIA Hong Kong</title>
+<style>
+@font-face{font-family:Arch;src:url(assets/0.otf)}@font-face{font-family:Arch;src:url(assets/1.otf);font-weight:700}
+*{box-sizing:border-box}html,body{overflow-x:clip;scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}body{margin:0;background:#141917;color:#f5f2e9;font:16px Arch,Arial,sans-serif}
+main{max-width:620px;margin:auto;padding:28px 20px max(34px,env(safe-area-inset-bottom))}
+header{border-top:1px solid #87938d;padding:12px 0 16px;display:flex;justify-content:space-between;font-size:12px;letter-spacing:.07em;color:#d4d8cf}
+h1{font-size:clamp(42px,10vw,64px);line-height:.96;letter-spacing:-.04em;margin:28px 0 10px}
+p{color:#c3ccc4;line-height:1.45;margin:0 0 24px}
+button{color:inherit;font:inherit;cursor:pointer}#list{border-top:1px solid #64716b}
+.card{width:100%;display:grid;grid-template-columns:30% 1fr auto;align-items:center;gap:14px;padding:12px 0;text-align:left;border:0;border-bottom:1px solid #435049;background:none}
+.card img{width:100%;aspect-ratio:1.45;object-fit:cover;border-left:3px solid var(--tint)}
+.card strong{font-size:clamp(17px,4.7vw,23px);line-height:1.08;overflow-wrap:break-word}
+.card span{color:var(--tint);font:24px Arial}.card:hover,.card:focus-visible{background:#24302a}
+.card:disabled{cursor:wait}.card.active{background:#334039}#status{position:sticky;bottom:10px;background:#ede9df;color:#17221b;padding:12px 14px;margin:12px 0 0}
+#status:empty{display:none}footer{margin-top:22px;font-size:13px;color:#aab8ad}
+[hidden]{display:none!important}
+#waiting{margin-top:24px}
+.lift-scene{position:relative;isolation:isolate;overflow:hidden;margin:12px 0 0;background:radial-gradient(ellipse at 60% 75%,#303a32,#101716 72%);border-block:1px solid #536159;aspect-ratio:900/420}
+.lift-scene canvas,.lift-scene img{display:block;width:100%;height:100%}
+.lift-scene canvas{transform-origin:60% 64%}
+.lift-scene img{position:absolute;inset:0;object-fit:cover;opacity:0}
+.lift-scene[data-phase=playing] canvas{animation:approach 2.9s ease-in both}
+.lift-scene[data-phase=playing] img[src]{animation:enter 2.9s ease-out both}
+@keyframes approach{0%,43%{transform:scale(1)}100%{transform:scale(1.7)}}
+@keyframes enter{0%,58%{opacity:0;transform:scale(1.1)}100%{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.lift-scene[data-phase=playing] canvas,.lift-scene[data-phase=playing] img[src]{animation:none}.lift-scene[data-phase=playing] img[src]{opacity:1}}
+#position{border-top:1px solid #506159;padding-top:14px;color:#e5c199}
+#rejoin{padding:12px 20px;background:#e8e3d8;color:#18201b;border:none}
+</style></head><body><main>
+<header><b>AIA HONG KONG</b><span>HONORS &amp; AWARDS · 2026</span></header>
+<div class="lift-scene" id="liftScene" aria-hidden="true"><canvas></canvas><img id="destination" alt=""></div>
+<section id="waiting">
+<h1 id="heading">Joining the queue</h1>
+<p id="detail">Connecting to the exhibition wall…</p>
+<p id="position" role="status"></p><button id="rejoin" hidden>Rejoin the queue</button>
+</section>
+<section id="selector" hidden><h1>Choose your destination</h1><p>Your lift is here. Tap a project to play it on the wall. <span id="time"></span></p>
+<div id="list"></div><footer>After your selection, explore the AIA Hong Kong Awards.</footer></section>
+<p id="status" role="status" aria-live="polite"></p>
+</main><script src="config.js"></script><script src="architecture.js"></script><script>
+const byId=id=>document.getElementById(id);
+const list=byId('list'),statusLine=byId('status');
+const colors=['#D9824B','#86A2FF','#E5BC67','#8DBC90','#D699CC'];
+let timer,busy=false,finished=false;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const photoSrc=id=>'assets/'+id+'.webp';
+const lift={phase:'joining',since:performance.now()};
+let floorId,selected;
+function showFloor(id){
+  if(id===floorId)return;
+  floorId=id;
+  const canvas=document.createElement('canvas');
+  byId('liftScene').querySelector('canvas').replaceWith(canvas);
+  architecturalStudy({id},canvas,lift);
+}
+function liftPhase(phase){
+  if(lift.phase!==phase){lift.phase=phase;lift.since=performance.now();}
+  byId('liftScene').dataset.phase=phase;
+}
+showFloor('001');
+if(!reduce)setInterval(()=>{
+  if(!document.hidden && lift.phase==='wait')showFloor(String(Number(floorId)%5+1).padStart(3,'0'));
+},6400);
+async function post(path){
+  const res=await fetch(window.EXHIBIT_API+path,{method:'POST',headers:{'X-Exhibition':'1','X-Visitor':sessionStorage.visitor || ''},signal:AbortSignal.timeout(8000)});
+  if(!res.ok)throw Error('Network');
+  const data=await res.json();
+  if(data.ticket)sessionStorage.visitor=data.ticket;
+  if(data.phase==='playing')sessionStorage.removeItem('visitor');
+  return data;
+}
+function render(state){
+  liftPhase(state.phase);
+  const choosing=state.phase==='choose';
+  byId('selector').hidden=!choosing;
+  byId('waiting').hidden=choosing;
+  byId('rejoin').hidden=state.phase!=='expired';
+  byId('position').textContent='';
+  if(choosing){
+    byId('time').textContent=state.seconds+'s remaining.';
+    return;
+  }
+  let title,detail;
+  switch(state.phase){
+    case 'playing':
+      finished=true;title=selected?.english || 'Now playing';detail='Now playing on the exhibition wall.';
+      setTimeout(()=>location.replace('https://www.aiahk.org/about-aia-hk-awards/'),reduce?900:3200);break;
+    case 'sending':title='Starting your project';detail='Waiting for the exhibition wall to confirm playback.';break;
+    case 'offline':title='Waiting for the wall';detail='Keep this page open. Your place is saved while the display reconnects.';break;
+    case 'expired':title='Your turn has passed';detail='Rejoin when you are ready to choose a project.';break;
+    default:
+      title='You’re in line';
+      detail=state.project?'Now playing · '+state.project:'Another visitor is choosing a project.';
+      byId('position').textContent=state.ahead===0?'You’re next. Keep this page open.':state.ahead+' '+(state.ahead===1?'visitor':'visitors')+' ahead of you. Keep this page open.';
+  }
+  byId('heading').textContent=title;byId('detail').textContent=detail;
+}
+async function sync(path='/queue'){
+  if(busy||finished)return;
+  busy=true;clearTimeout(timer);
+  try{
+    const state=await post(path);
+    if(state.phase==='choose' && !list.children.length)await load();
+    statusLine.textContent='';render(state);
+    if(state.phase==='expired')return;
+  }catch{
+    liftPhase('offline');byId('selector').hidden=true;byId('waiting').hidden=false;byId('heading').textContent='Reconnecting';
+    byId('detail').textContent='Check your internet or exhibition Wi-Fi connection. This page will retry automatically.';
+    byId('position').textContent='';
+  }finally{busy=false;}
+  if(!finished)timer=setTimeout(sync,1500);
+}
+async function choose(project){
+  if(finished || byId('selector').hidden)return;
+  if(busy){setTimeout(()=>choose(project),100);return;}
+  selected=project;showFloor(project.id);byId('destination').src=photoSrc(project.id);window.scrollTo(0,0);
+  clearTimeout(timer);busy=true;render({phase:'sending'});
+  try{await post('/select/'+project.id);}catch{}
+  busy=false;sync();
+}
+async function load(){
+  const response=await fetch('projects.json');
+  for(const [index,project] of (await response.json()).entries()){
+    const card=document.createElement('button');card.className='card';card.style.setProperty('--tint',colors[index]);
+    const photo=new Image();photo.src='assets/'+project.id+'.webp';photo.alt='';
+    const title=document.createElement('strong');title.textContent=project.english;
+    const arrow=document.createElement('span');arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');
+    card.append(photo,title,arrow);card.onclick=()=>choose(project);list.append(card);
+  }
+}
+byId('rejoin').onclick=()=>sync('/join');
+sync();
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+</script></body></html>
