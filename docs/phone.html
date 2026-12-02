@@ -32,7 +32,7 @@ button{color:inherit;font:inherit;cursor:pointer}#list{border-top:1px solid #647
 <header><b>AIA HONG KONG</b><span>HONORS &amp; AWARDS · 2026</span></header>
 <div class="lift-scene" id="liftScene" aria-hidden="true"><canvas></canvas><img id="destination" alt=""></div>
 <section id="waiting">
-<h1 id="heading">Joining the queue</h1>
+<h1 id="heading">Waiting for the elevator</h1>
 <p id="detail">Connecting to the exhibition wall…</p>
 <p id="position" role="status"></p><button id="rejoin" hidden>Rejoin the queue</button>
 </section>
@@ -88,10 +88,10 @@ function render(state){
       finished=true;title=selected?.english || 'Now playing';detail='Now playing on the exhibition wall.';
       setTimeout(()=>location.replace('https://www.aiahk.org/about-aia-hk-awards/'),reduce?900:3200);break;
     case 'sending':title='Starting your project';detail='Waiting for the exhibition wall to confirm playback.';break;
-    case 'offline':title='Waiting for the wall';detail='Keep this page open. Your place is saved while the display reconnects.';break;
+    case 'offline':title='Waiting for the elevator';detail='Keep this page open. Your place is saved while the display reconnects.';break;
     case 'expired':title='Your turn has passed';detail='Rejoin when you are ready to choose a project.';break;
     default:
-      title='You’re in line';
+      title='Waiting for the elevator';
       detail=state.project?'Now playing · '+state.project:'Another visitor is choosing a project.';
       byId('position').textContent=state.ahead===0?'You’re next. Keep this page open.':state.ahead+' '+(state.ahead===1?'visitor':'visitors')+' ahead of you. Keep this page open.';
   }
