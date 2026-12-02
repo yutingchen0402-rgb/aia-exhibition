@@ -621,7 +621,7 @@ function createIdleBlocks(){
   camera.append(el("div","circulation-core"),stream);return camera;
 }
 const incoming=new URLSearchParams(location.hash.slice(1)).get('wall');
-if(incoming){sessionStorage.wallSecret=incoming;history.replaceState(null,'',location.pathname);}
+if(incoming){sessionStorage.wallSecret=incoming;history.replaceState(null,'',location.pathname+location.search);}
 const secret=sessionStorage.wallSecret;
 if(!secret){location.replace('phone.html');return;}
 let room;
@@ -640,6 +640,7 @@ function selectOnWall(id){
   if(networkWall)notifyWall("/direct/"+id).catch(()=>{});
   else startProject(id);
 }
+let nextAutoProject=0;
 function renderIdle(){
   if(wallToken){completedToken=wallToken;wallToken=null;finishPlayback(completedToken);}
   clearStage();
@@ -657,7 +658,7 @@ function renderIdle(){
     b.style.setProperty("--project-color",gByProj(p.id).hex);
     picker.appendChild(b);
   }
-  if(location.protocol.startsWith("http")){
+  if(location.protocol.startsWith("http") && new URLSearchParams(location.search).get("qr")!=="off"){
     const prompt=el("div","scan-prompt");
     const qr=new Image();
     qr.onload=()=>{qr.hidden=false;};
@@ -671,6 +672,7 @@ function renderIdle(){
     picker.appendChild(prompt);
   }
   L.appendChild(picker);
+  stageTimer=setTimeout(()=>{const p=options[nextAutoProject];nextAutoProject=(nextAutoProject+1)%options.length;startProject(p.id);},14000);
 }
 function startProject(id){
   const g=gByProj(id);
@@ -780,14 +782,14 @@ function initLed(){
     probe.src="http://127.0.0.1:8787/qr.svg";
   }
   networkWall=true;
-  async function poll(){
+  async function poll(){let delay=1800;
     try{
-      const data=await (await wallAPI('/display')).json();
+      const data=await (await wallAPI('/display')).json();delay=data.nextPoll||1800;
       if(data.token && PROJECTS[data.id]){
         if(completedToken===data.token)finishPlayback(data.token);
         else {if(wallToken!==data.token){wallToken=data.token;startProject(data.id);}if(!data.ack)await wallAPI('/ack/'+data.token);}
       }
-    }finally{setTimeout(()=>poll().catch(()=>{}),1800);}
+    }finally{setTimeout(()=>poll().catch(()=>{}),delay);}
   }
   poll().catch(()=>{});
   new ResizeObserver(()=>{
