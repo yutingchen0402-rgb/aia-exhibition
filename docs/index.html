@@ -640,7 +640,30 @@ function selectOnWall(id){
   if(networkWall)notifyWall("/direct/"+id).catch(()=>{});
   else startProject(id);
 }
-let nextAutoProject=0;
+const showHomeQR=new URLSearchParams(location.search).get("qr")!=="off";
+let nextAutoProject=0, shuffledProjects=[], lastAutoId=null;
+function playNextAutoProject(){
+  let project;
+  if(showHomeQR){
+    project=options[nextAutoProject];
+    nextAutoProject=(nextAutoProject+1)%options.length;
+  }else{
+    if(!shuffledProjects.length){
+      shuffledProjects=options.slice();
+      for(let i=shuffledProjects.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [shuffledProjects[i],shuffledProjects[j]]=[shuffledProjects[j],shuffledProjects[i]];
+      }
+      if(shuffledProjects[0].id===lastAutoId && shuffledProjects.length>1){
+        const j=1+Math.floor(Math.random()*(shuffledProjects.length-1));
+        [shuffledProjects[0],shuffledProjects[j]]=[shuffledProjects[j],shuffledProjects[0]];
+      }
+    }
+    project=shuffledProjects.shift();
+    lastAutoId=project.id;
+  }
+  startProject(project.id);
+}
 function renderIdle(){
   if(wallToken){completedToken=wallToken;wallToken=null;finishPlayback(completedToken);}
   clearStage();
@@ -658,7 +681,7 @@ function renderIdle(){
     b.style.setProperty("--project-color",gByProj(p.id).hex);
     picker.appendChild(b);
   }
-  if(location.protocol.startsWith("http") && new URLSearchParams(location.search).get("qr")!=="off"){
+  if(location.protocol.startsWith("http") && showHomeQR){
     const prompt=el("div","scan-prompt");
     const qr=new Image();
     qr.onload=()=>{qr.hidden=false;};
@@ -672,7 +695,7 @@ function renderIdle(){
     picker.appendChild(prompt);
   }
   L.appendChild(picker);
-  stageTimer=setTimeout(()=>{const p=options[nextAutoProject];nextAutoProject=(nextAutoProject+1)%options.length;startProject(p.id);},14000);
+  stageTimer=setTimeout(playNextAutoProject,14000);
 }
 function startProject(id){
   const g=gByProj(id);
